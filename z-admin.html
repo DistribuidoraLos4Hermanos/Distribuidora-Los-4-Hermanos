@@ -119,6 +119,7 @@ tr:hover td{background:rgba(237,230,214,.4)}
 .sub-tab{flex:1;padding:10px 12px;border-radius:10px;border:2px solid var(--beige);background:var(--white);font-family:'DM Sans',sans-serif;font-size:.86rem;font-weight:700;color:var(--brownl);cursor:pointer;transition:all .15s}
 .sub-tab.tarde.active{background:#fdebd0;border-color:#e0a63a;color:#8a5a00}
 .sub-tab.manana.active{background:#2563a8;border-color:#2563a8;color:#fff}
+.sub-tab.total.active{background:#2e7d32;border-color:#2e7d32;color:#fff}
 .vista-banner{border-radius:10px;padding:9px 14px;margin-bottom:10px;font-size:.82rem;font-weight:700}
 .vista-banner small{display:block;font-weight:400;opacity:.85;font-size:.72rem;margin-top:1px}
 .vista-banner.tarde{background:#fdebd0;color:#8a5a00;border:1.5px solid #f0c987}
@@ -532,6 +533,12 @@ tr:hover td{background:rgba(237,230,214,.4)}
           <select id="fin-anio" onchange="loadFinanzas()" style="padding:7px 10px;border:1.5px solid var(--beige);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:.8rem;background:var(--cream);outline:none;cursor:pointer"></select>
         </div>
       </div>
+      <div class="sub-tabs">
+        <button id="fin-sub-total" class="sub-tab total active" onclick="setFinVista('total')">📊 Total</button>
+        <button id="fin-sub-tarde" class="sub-tab tarde" onclick="setFinVista('tarde')">🌇 Tarde</button>
+        <button id="fin-sub-manana" class="sub-tab manana" onclick="setFinVista('manana')">🌅 Mañana</button>
+      </div>
+      <div id="fin-vista-nota" style="font-size:.72rem;color:var(--brownl);margin:-2px 0 10px"></div>
       <!-- Gráfico de barras -->
       <div id="fin-chart" style="overflow-x:auto;padding-bottom:4px"></div>
       <!-- Tabla días -->
@@ -2957,6 +2964,13 @@ async function actualizarPrecioCompra(id,valor){
 }
 
 // --- BALANCE MENSUAL ---
+// Vista del balance: 'total' (todo), 'tarde' o 'manana'. Los gastos fijos solo se descuentan en el Total.
+let finVista='total';
+function setFinVista(v){
+  finVista=v;
+  ['total','tarde','manana'].forEach(x=>{const b=document.getElementById('fin-sub-'+x);if(b)b.classList.toggle('active',x===v);});
+  renderBalanceMes();
+}
 async function renderBalanceMes(){
   const mes=parseInt(document.getElementById('fin-mes').value);
   const anio=parseInt(document.getElementById('fin-anio').value);
@@ -2967,7 +2981,9 @@ async function renderBalanceMes(){
   const inicio=new Date(anio,mes,1).toISOString();
   const fin=new Date(anio,mes+1,0,23,59,59).toISOString();
   const{data:pedidosMes}=await db.from('orders').select('*').gte('created_at',inicio).lte('created_at',fin);
-  const ordenes=pedidosMes||[];
+  const ordenes=(pedidosMes||[]).filter(o=>finVista==='total'||(finVista==='manana'?o.turno==='manana':o.turno!=='manana'));
+  const notaVista=document.getElementById('fin-vista-nota');
+  if(notaVista)notaVista.textContent=finVista==='total'?'Tarde + mañana juntos, con los gastos fijos descontados.':'Solo ventas y costos de este turno. Los gastos fijos se descuentan únicamente en el Total, por eso acá la neta es igual a la bruta.';
 
   // Mapa de precio_compra por producto id
   const compraMap={};
@@ -2975,7 +2991,7 @@ async function renderBalanceMes(){
 
   // Gasto diario = total gastos fijos / días del mes
   const totalGastosMensuales=gastosFijos.reduce((s,g)=>s+(g.monto_mensual||0),0);
-  const gastoDiario=diasEnMes>0?totalGastosMensuales/diasEnMes:0;
+  const gastoDiario=(finVista==='total'&&diasEnMes>0)?totalGastosMensuales/diasEnMes:0;
 
   // Calcular por día
   const diasData=[];
@@ -3018,6 +3034,7 @@ async function renderBalanceMes(){
   const ventasManualKey=`finVM2_${anio}_${mes}`;
   let ventasManuales={};
   try{ventasManuales=JSON.parse(localStorage.getItem(ventasManualKey)||'{}');}catch(e){}
+  if(finVista==='manana')ventasManuales={};// las boletas cargadas a mano no tienen turno: cuentan en Total y Tarde
 
   // Enriquecer diasData con boletas manuales y recalcular totales
   totalVentas=0;totalCosto=0;totalGastos=0;totalNeto=0;
