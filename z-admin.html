@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Admin - Los 4 Hermanos</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -113,6 +114,18 @@ tr:hover td{background:rgba(237,230,214,.4)}
 
 .order-card{background:var(--white);border-radius:12px;padding:13px;margin-bottom:8px;border:1px solid var(--beige);transition:border-color .2s}
 .order-card.impreso{border-color:#b7e4c7;background:#f0fff4}
+.order-card.manana{border-color:#9db9e8;border-left:5px solid #2563a8;background:#eef4ff}
+.sub-tabs{display:flex;gap:8px;margin-bottom:10px}
+.sub-tab{flex:1;padding:10px 12px;border-radius:10px;border:2px solid var(--beige);background:var(--white);font-family:'DM Sans',sans-serif;font-size:.86rem;font-weight:700;color:var(--brownl);cursor:pointer;transition:all .15s}
+.sub-tab.tarde.active{background:#fdebd0;border-color:#e0a63a;color:#8a5a00}
+.sub-tab.manana.active{background:#2563a8;border-color:#2563a8;color:#fff}
+.vista-banner{border-radius:10px;padding:9px 14px;margin-bottom:10px;font-size:.82rem;font-weight:700}
+.vista-banner small{display:block;font-weight:400;opacity:.85;font-size:.72rem;margin-top:1px}
+.vista-banner.tarde{background:#fdebd0;color:#8a5a00;border:1.5px solid #f0c987}
+.vista-banner.manana{background:#e8f0fe;color:#1d4e89;border:1.5px solid #2563a8}
+.turno-pill{display:inline-block;padding:1px 9px;border-radius:50px;font-size:.66rem;font-weight:700}
+.turno-pill.manana{background:#2563a8;color:#fff}
+.turno-pill.tarde{background:#fdebd0;color:#8a5a00}
 .order-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:5px}
 .order-negocio{font-size:.85rem;font-weight:700;color:var(--brownd)}
 .order-total{font-size:.88rem;font-weight:700;color:var(--brown)}
@@ -402,6 +415,14 @@ tr:hover td{background:rgba(237,230,214,.4)}
         <label>Descuento $:</label>
         <input type="number" id="b-descuento" value="0" min="0" oninput="renderBoleta()">
       </div>
+      <div class="descuento-row">
+        <label>Turno:</label>
+        <select id="b-turno" style="padding:8px 10px;border:1.5px solid var(--beige);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:.84rem;outline:none;background:var(--cream)">
+          <option value="tarde">🌇 Tarde</option>
+          <option value="manana">🌅 Mañana</option>
+        </select>
+        <span style="font-size:.7rem;color:var(--brownl)">(se completa solo según la zona del cliente)</span>
+      </div>
       <div style="display:flex;align-items:center;gap:10px;padding:6px 2px;margin-top:4px">
         <input type="checkbox" id="b-fiado" style="width:18px;height:18px;accent-color:#c0392b;cursor:pointer" onchange="renderBoleta()">
         <label for="b-fiado" style="font-size:.83rem;font-weight:600;color:var(--red);cursor:pointer">Es fiado</label>
@@ -448,6 +469,11 @@ tr:hover td{background:rgba(237,230,214,.4)}
 
   <!-- PEDIDOS -->
   <div id="tab-orders">
+    <div class="sub-tabs">
+      <button id="sub-tarde" class="sub-tab tarde active" onclick="setVistaTurno('tarde')">🌇 Turno tarde</button>
+      <button id="sub-manana" class="sub-tab manana" onclick="setVistaTurno('manana')">🌅 Turno mañana</button>
+    </div>
+    <div id="orders-vista-banner"></div>
     <div class="orders-filters">
       <input type="text" class="orders-search" id="orders-search" placeholder="Buscar por negocio o telefono..." oninput="filterOrders()">
       <select class="orders-select" id="orders-filter" onchange="filterOrders()">
@@ -458,7 +484,7 @@ tr:hover td{background:rgba(237,230,214,.4)}
       <button class="btn-green" onclick="imprimirNoImpresosDelDia()" style="white-space:nowrap;background:#e07b00" title="Imprime todos los pedidos de hoy que todavía no fueron impresos">🖨️ Imprimir no impresos</button>
       <button class="btn-green" onclick="imprimirListaCamion('completa')" style="white-space:nowrap">🚛 Lista del camión</button>
       <button class="btn-green" onclick="abrirSelectorZonas()" style="white-space:nowrap;background:#2563a8">📍 Por zona</button>
-      <button class="btn-green" onclick="exportarYLimpiarDia()" style="white-space:nowrap;background:#7c3aed" title="Exporta un CSV con los pedidos del día y los elimina de la base de datos">📥 Cierre del día</button>
+      <button class="btn-green" id="btn-cierre" onclick="exportarYLimpiarDia()" style="white-space:nowrap;background:#7c3aed" title="Guarda un PDF y un CSV con los pedidos del turno y los elimina de la base de datos">📥 Cierre del día</button>
     </div>
     <div id="orders-content"><div class="loading-msg">Cargando pedidos...</div></div>
   </div>
@@ -550,7 +576,7 @@ tr:hover td{background:rgba(237,230,214,.4)}
   <div id="tab-settings">
     <div class="info-card">
       <h3>🌅 Turno de reparto mañana</h3>
-      <p>Cuando esta desactivado, los clientes solo pueden elegir el turno tarde.</p>
+      <p>Los clientes no eligen el turno: lo define la zona de cada uno (pestaña Clientes → Zonas de reparto). Si está desactivado, todos los pedidos de la web van a turno tarde.</p>
       <div class="switch-row">
         <div><div class="switch-label">Turno mañana (8:00 - 12:00)</div><div class="switch-sub" id="turno-manana-label">Desactivado</div></div>
         <button class="big-toggle off" id="turno-manana-toggle" onclick="toggleTurnoManana()"></button>
@@ -756,16 +782,17 @@ function tryLogin(){
 }
 function logout(){document.getElementById('admin-screen').style.display='none';document.getElementById('login-screen').style.display='flex';}
 
+const TAB_ORDEN=['products','boleta','stock','stats','orders','clientes','finanzas','settings'];
 function showTab(tab){
-  ['products','boleta','stock','stats','orders','clientes','finanzas','settings'].forEach(t=>{
+  TAB_ORDEN.forEach(t=>{
     document.getElementById('tab-'+t).style.display=t===tab?'block':'none';
   });
   if(tab==='clientes'){loadZonas();loadClientes();}
   document.querySelectorAll('.tab').forEach((el,i)=>{
-    el.className='tab'+(['products','boleta','stock','stats','orders','clientes','finanzas','settings'][i]===tab?' active':'');
+    el.className='tab'+(TAB_ORDEN[i]===tab?' active':'');
   });
   if(tab==='stats')loadStats();
-  if(tab==='orders')loadOrders();
+  if(tab==='orders')setVistaTurno(vistaTurno);// vuelve al turno que estabas viendo
   if(tab==='settings'){loadLoyaltyClients();loadCupones();loadOfertas();}
   if(tab==='stock')loadStock();
   if(tab==='finanzas')loadFinanzas();
@@ -958,6 +985,7 @@ function limpiarBoleta(){
   document.getElementById('b-descuento').value='0';
   document.getElementById('b-search').value='';
   const zl=document.getElementById('b-zona-label');if(zl)zl.textContent='';
+  const bt=document.getElementById('b-turno');if(bt)bt.value='tarde';
   renderBoleta();
 }
 
@@ -974,7 +1002,7 @@ async function guardarBoleta(){
   const baseTotal=subtotal-descuento;
   const recargoFiado=esFiado?Math.round(baseTotal*fiadoPct/100):0;
   const total=baseTotal+recargoFiado;
-  const{error}=await db.from('orders').insert([{negocio,telefono,turno:'tarde',items,total,descuento_aplicado:descuento,recargo_fiado:recargoFiado,origen:'manual',impreso:false,stock_descontado:false}]);
+  const{error}=await db.from('orders').insert([{negocio,telefono,turno:document.getElementById('b-turno').value,items,total,descuento_aplicado:descuento,recargo_fiado:recargoFiado,origen:'manual',impreso:false,stock_descontado:false}]);
   if(error){showToast('Error al guardar: '+error.message);return;}
   if(telefono)syncCliente(telefono,negocio);
   showToast('✅ Pedido guardado');
@@ -994,16 +1022,17 @@ async function imprimirBoleta(){
   const recargoFiado=esFiado?Math.round(baseTotal*fiadoPct/100):0;
   const total=baseTotal+recargoFiado;
   const fecha=new Date().toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
-  const{error}=await db.from('orders').insert([{negocio,telefono,turno:'tarde',items,total,descuento_aplicado:descuento,recargo_fiado:recargoFiado,origen:'manual',impreso:true,stock_descontado:true}]);
+  const turnoManual=document.getElementById('b-turno').value;
+  const{error}=await db.from('orders').insert([{negocio,telefono,turno:turnoManual,items,total,descuento_aplicado:descuento,recargo_fiado:recargoFiado,origen:'manual',impreso:true,stock_descontado:true}]);
   if(!error){await descontarStock(items);syncCliente(telefono,negocio);}
-  generarVistaBoleta(negocio,telefono,items,subtotal,descuento,total,fecha,esFiado,fiadoPct,recargoFiado);
+  generarVistaBoleta(negocio,telefono,items,subtotal,descuento,total,fecha,esFiado,fiadoPct,recargoFiado,turnoManual);
   window.print();
   limpiarBoleta();
 }
 
-function generarVistaBoleta(negocio,telefono,items,subtotal,descuento,total,fecha,esFiado,fiadoPct,recargoFiado){
+function generarVistaBoleta(negocio,telefono,items,subtotal,descuento,total,fecha,esFiado,fiadoPct,recargoFiado,turno){
   // Construye un objeto order sintético para reutilizar boletaHTML
-  const orderSintetico={created_at:new Date().toISOString(),negocio,telefono,items,descuento_aplicado:descuento,recargo_fiado:recargoFiado,total};
+  const orderSintetico={created_at:new Date().toISOString(),negocio,telefono,items,descuento_aplicado:descuento,recargo_fiado:recargoFiado,total,turno:turno||'tarde'};
   // Sobreescribir fecha formateada (boletaHTML usa created_at, aquí ya viene formateada)
   document.getElementById('print-area').innerHTML=armarPaginas([orderSintetico]);
   const titleOriginal=document.title;
@@ -1066,7 +1095,7 @@ function boletaHTML(order){
       <span>Fecha: ${fecha}</span>
     </div>
     ${esFiado?`<div style="background:#c0392b;color:white;text-align:center;padding:4px;font-weight:700;font-size:.8rem;border-radius:5px;margin-bottom:3px">⚠️ FIADO (${recargoFiado>0?Math.round(recargoFiado/subtotal*100):10}% recargo)</div>`:''}
-    <div class="bp-cliente">CLIENTE: ${negocio}${telefono?' — Tel: '+telefono:''}</div>
+    <div class="bp-cliente">${order.turno==='manana'?'<span style="float:right;color:#1d4e89;border:1.5px solid #2563a8;border-radius:4px;padding:0 6px;font-size:.66rem;letter-spacing:.5px">🌅 TURNO MAÑANA</span>':''}CLIENTE: ${negocio}${telefono?' — Tel: '+telefono:''}</div>
     <table class="bp-table">
       <thead><tr><th style="width:36px">CANT</th><th style="width:auto">PRODUCTO</th><th style="width:65px;text-align:right">P.UNIT</th><th style="width:65px;text-align:right">TOTAL</th></tr></thead>
       <tbody>${items.map(i=>{const p=Number(i.price)||0;const q=Number(i.qty)||0;const totalItem=Number(i.total)||p*q;return`<tr><td>${fmtQty(q)}</td><td>${i.name}</td><td style="text-align:right">${p>0?fmt(p):'$ -'}</td><td style="text-align:right">${totalItem>0?fmt(totalItem):'$ -'}</td></tr>`;}).join('')}</tbody>
@@ -1259,16 +1288,60 @@ async function loadOrders(){
   renderOrders(getFilteredOrders());
 }
 
+// Vista actual de la pantalla de pedidos: 'tarde' o 'manana'. Son dos mundos separados:
+// cada vista solo ve y opera (imprimir, listas, cierre) sobre sus propios pedidos.
+let vistaTurno='tarde';
+function esDeVista(o,v=vistaTurno){return v==='manana'?o.turno==='manana':o.turno!=='manana';}
+
+function setVistaTurno(v){
+  vistaTurno=v;
+  _selectedOrderIds.clear();
+  document.getElementById('sub-tarde').classList.toggle('active',v==='tarde');
+  document.getElementById('sub-manana').classList.toggle('active',v==='manana');
+  const b=document.getElementById('orders-vista-banner');
+  if(b){
+    b.className='vista-banner '+v;
+    b.innerHTML=v==='manana'
+      ?'🌅 TURNO MAÑANA<small>Solo pedidos de turno mañana. Los botones de abajo (imprimir, listas, cierre) trabajan únicamente con estos pedidos.</small>'
+      :'🌇 TURNO TARDE<small>Solo pedidos de turno tarde. Los de turno mañana están en la solapa "Turno mañana" de acá arriba.</small>';
+  }
+  const cierre=document.getElementById('btn-cierre');
+  if(cierre){
+    cierre.textContent=v==='manana'?'📥 Cierre mañana':'📥 Cierre del día';
+    cierre.title=v==='manana'
+      ?'Exporta un CSV con los pedidos de turno mañana que entraron hasta las 11:00 de hoy y los elimina. Los que entraron después de las 11:00 quedan para el reparto siguiente.'
+      :'Exporta un CSV con los pedidos de turno tarde de hoy y los elimina de la base de datos';
+  }
+  loadOrders();
+}
+
 function getFilteredOrders(){
   const q=(document.getElementById('orders-search').value||'').toLowerCase();
   const f=document.getElementById('orders-filter').value;
-  let filtered=allOrders.filter(o=>(o.negocio||'').toLowerCase().includes(q)||(o.telefono||'').includes(q));
+  let filtered=allOrders.filter(o=>esDeVista(o)&&((o.negocio||'').toLowerCase().includes(q)||(o.telefono||'').includes(q)));
   if(f==='pendiente')filtered=filtered.filter(o=>!o.impreso);
   if(f==='impreso')filtered=filtered.filter(o=>o.impreso);
   return filtered;
 }
 
 function filterOrders(){renderOrders(getFilteredOrders());}
+
+async function cambiarTurnoPedido(id){
+  const o=allOrders.find(x=>x.id===id);if(!o)return;
+  const nuevo=o.turno==='manana'?'tarde':'manana';
+  const{error}=await db.from('orders').update({turno:nuevo}).eq('id',id);
+  if(error){showToast('Error al cambiar el turno: '+error.message);return;}
+  o.turno=nuevo;
+  renderOrders(getFilteredOrders());
+  showToast(nuevo==='manana'?'🌅 Pedido pasado a turno mañana (ahora está en la solapa Turno mañana)':'🌇 Pedido pasado a turno tarde (ahora está en la solapa Turno tarde)');
+}
+
+// ---- Corte del turno mañana (solo lo usa el Cierre mañana) ----
+// Los pedidos de turno mañana cierran a las 11:00: lo que entra después de esa hora es para el reparto
+// de la mañana siguiente, así que el Cierre mañana NO lo borra. Ajustar acá si cambia el horario.
+const CORTE_MANANA={h:11,m:0};
+const DIAS_SIN_REPARTO=[0,3];// 0=domingo, 3=miércoles
+function corteDe(fecha){const d=new Date(fecha);d.setHours(CORTE_MANANA.h,CORTE_MANANA.m,0,0);return d;}
 
 let _selectedOrderIds=new Set();
 
@@ -1345,14 +1418,15 @@ function renderOrders(orders){
     html+=pedidos.map(o=>{
       const hora=new Date(o.created_at).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
       const origenLabel=o.origen==='manual'?'📝 Manual':'🌐 Web';
-      const turnoLabel=o.turno==='manana'?'Mañana':'Tarde';
+      const esManana=o.turno==='manana';
+      const turnoPill=`<span class="turno-pill ${esManana?'manana':'tarde'}">${esManana?'🌅 MAÑANA':'🌇 Tarde'}</span>`;
       const preview=o.items&&o.items.length?o.items.slice(0,4).map(i=>`${fmtQty(i.qty)} ${i.name}`).join(', ')+(o.items.length>4?` +${o.items.length-4} mas`:''):'Sin detalle';
       const discountLine=o.descuento_aplicado>0?`<div class="order-discount">Descuento: -${fmt(o.descuento_aplicado)}${o.cupon_usado?' (cupon: '+o.cupon_usado+')':''}</div>`:'';
       const impBtn=o.impreso
         ?`<span class="impreso-tag">✅ Impreso</span><button class="btn-reimprimir" onclick="imprimirPedidoExistente('${o.id}')">🖨️ Reimprimir</button>`
         :`<button class="btn-imprimir" onclick="imprimirPedidoExistente('${o.id}')">🖨️ Imprimir y descontar stock</button>`;
       const isChecked=_selectedOrderIds.has(o.id);
-      return`<div class="order-card${o.impreso?' impreso':''}" style="position:relative">
+      return`<div class="order-card${o.impreso?' impreso':''}${esManana?' manana':''}" style="position:relative">
         <label style="position:absolute;top:10px;right:12px;display:flex;align-items:center;gap:5px;cursor:pointer;font-size:.72rem;color:var(--brownl)">
           <input type="checkbox" class="order-chk" ${isChecked?'checked':''} onchange="toggleOrderSelect('${o.id}')" style="width:15px;height:15px;accent-color:var(--brown);cursor:pointer">
         </label>
@@ -1360,12 +1434,13 @@ function renderOrders(orders){
           <div class="order-negocio">${o.negocio||'Sin nombre'} <span style="font-size:.68rem;color:var(--brownl);font-weight:400">${origenLabel}</span></div>
           <div class="order-total">${fmt(o.total)}</div>
         </div>
-        <div class="order-info">${hora} · Tel: ${o.telefono||'-'} · Turno: ${turnoLabel}</div>
+        <div class="order-info">${hora} · Tel: ${o.telefono||'-'} · ${turnoPill}</div>
         ${discountLine}
         <div class="order-items-text">${preview}</div>
         <div class="order-actions">
           ${impBtn}
           <button style="background:transparent;border:1.5px solid var(--brown);color:var(--brown);border-radius:8px;padding:6px 12px;font-family:'DM Sans',sans-serif;font-size:.74rem;font-weight:600;cursor:pointer" onclick="abrirModalEditar('${o.id}')">✏️ Editar</button>
+          <button style="background:transparent;border:1.5px solid #2563a8;color:#2563a8;border-radius:8px;padding:6px 10px;font-family:'DM Sans',sans-serif;font-size:.74rem;font-weight:600;cursor:pointer" onclick="cambiarTurnoPedido('${o.id}')">${esManana?'🌇 Pasar a tarde':'🌅 Pasar a mañana'}</button>
           <button class="btn-eliminar" onclick="eliminarPedido('${o.id}')">🗑️ Eliminar</button>
         </div>
       </div>`;
@@ -1696,7 +1771,7 @@ async function imprimirDesdeModal(){
   syncCliente(telefono,negocio);
   cerrarModalEditar();
   renderOrders(getFilteredOrders());
-  generarVistaBoleta(negocio,telefono,items,subtotal,descuento,total,fecha,esFiado,fiadoPct,recargoFiado);
+  generarVistaBoleta(negocio,telefono,items,subtotal,descuento,total,fecha,esFiado,fiadoPct,recargoFiado,o?o.turno:'tarde');
   window.print();
 }
 
@@ -1734,6 +1809,15 @@ async function renombrarZona(id,nombre){
   }catch(e){showToast('Error');}
 }
 
+async function cambiarTurnoZona(id,turno){
+  try{
+    const r=await fetch(`${SURL}/rest/v1/zonas?id=eq.${id}`,{method:'PATCH',headers:{apikey:SKEY,Authorization:'Bearer '+SKEY,'Content-Type':'application/json'},body:JSON.stringify({turno})});
+    if(!r.ok)throw new Error('http '+r.status);
+    showToast(turno==='manana'?'🌅 Zona pasada a turno mañana':'🌇 Zona pasada a turno tarde');
+  }catch(e){showToast('⚠️ No se pudo guardar el turno. ¿Ya corriste el SQL en Supabase?');}
+  loadZonas();
+}
+
 async function eliminarZona(id){
   if(!confirm('¿Eliminar esta zona? Los clientes asignados quedarán sin zona.'))return;
   try{
@@ -1751,6 +1835,10 @@ function renderZonasList(){
   el.innerHTML=allZonas.map(z=>`
     <div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--beige)">
       <input type="text" value="${z.nombre}" id="zona-nombre-${z.id}" style="flex:1;padding:7px 10px;border:1.5px solid var(--beige);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:.84rem;background:var(--cream);outline:none">
+      <select onchange="cambiarTurnoZona(${z.id},this.value)" title="Turno de entrega de esta zona" style="padding:7px 8px;border:1.5px solid var(--beige);border-radius:8px;font-family:'DM Sans',sans-serif;font-size:.78rem;background:var(--cream);outline:none">
+        <option value="tarde"${z.turno==='manana'?'':' selected'}>🌇 Tarde</option>
+        <option value="manana"${z.turno==='manana'?' selected':''}>🌅 Mañana</option>
+      </select>
       <button class="save-btn" onclick="renombrarZona(${z.id},document.getElementById('zona-nombre-${z.id}').value.trim())">Guardar</button>
       <button class="del-btn" onclick="eliminarZona(${z.id})">🗑</button>
     </div>`).join('');
@@ -1865,6 +1953,23 @@ async function syncCliente(telefono,negocio){
   }catch(e){}
 }
 
+// Turno de la zona del cliente ('manana' | 'tarde' | null si no se pudo saber)
+async function getTurnoCliente(telefono){
+  if(!telefono)return null;
+  try{
+    const r=await fetch(`${SURL}/rest/v1/clientes?telefono=eq.${encodeURIComponent(telefono)}&select=zonas(turno)`,{headers:{apikey:SKEY,Authorization:'Bearer '+SKEY}});
+    if(!r.ok)return null;
+    const arr=await r.json();
+    if(arr&&arr.length&&arr[0].zonas)return arr[0].zonas.turno==='manana'?'manana':'tarde';
+  }catch(e){}
+  return null;
+}
+async function aplicarTurnoDeCliente(telefono){
+  const sel=document.getElementById('b-turno');if(!sel)return;
+  const t=await getTurnoCliente(telefono);
+  sel.value=t||'tarde';
+}
+
 async function getZonaCliente(telefono){
   if(!telefono)return null;
   try{
@@ -1913,6 +2018,7 @@ function elegirClienteBoleta(c){
   document.getElementById('b-negocio-autocomplete').style.display='none';
   clienteSeleccionado=true;
   actualizarAvisoTel();
+  aplicarTurnoDeCliente(c.telefono||'');
 }
 
 function actualizarAvisoTel(){
@@ -1955,10 +2061,12 @@ async function onTelefonoBoleta(){
         }
         if(zonaEl&&arr[0].zonas)zonaEl.textContent='📍 '+arr[0].zonas.nombre;
         clienteSeleccionado=true;
+        aplicarTurnoDeCliente(tel);
       }else{
         // Teléfono nuevo, no registrado
         clienteSeleccionado=false;
         if(zonaEl)zonaEl.textContent='';
+        const bt=document.getElementById('b-turno');if(bt)bt.value='tarde';
       }
       actualizarAvisoTel();
     }catch(e){
@@ -2109,11 +2217,13 @@ async function listaSeleccionados(){
 
 async function imprimirListaCamion(modo='completa', zonasElegidas=null){
   const hoy=new Date();
+  const esMan=vistaTurno==='manana';
   const pedidosHoy=allOrders.filter(o=>{
     if(!o.impreso)return false;
+    if(!esDeVista(o))return false;
     if(modo==='zonas'&&o.en_lista)return false;// Por zona: excluir ya listados
-    const fecha=new Date(o.created_at);
-    return fecha.toDateString()===hoy.toDateString();
+    // Tarde: lo de hoy (como siempre). Mañana: los pedidos de turno mañana que ya se imprimieron.
+    return esMan||new Date(o.created_at).toDateString()===hoy.toDateString();
   });
   if(!pedidosHoy.length){
     showToast(modo==='zonas'?'No hay pedidos nuevos para listar por zona hoy':'No hay pedidos de hoy para listar');
@@ -2199,7 +2309,7 @@ async function imprimirListaCamion(modo='completa', zonasElegidas=null){
   }
 
   const negocios=pedidosEnLista.map(o=>o.negocio||'Sin nombre').join(', ');
-  const subtituloModo=modo==='zonas'?' — Por Zona':'';
+  const subtituloModo=(modo==='zonas'?' — Por Zona':'')+(esMan?' — 🌅 TURNO MAÑANA':'');
   const header=`
   <div style="font-family:Arial,sans-serif;max-width:800px;margin:0 auto;padding:16px">
     <div style="display:flex;align-items:center;gap:14px;border-bottom:3px solid #1a7a3c;padding-bottom:10px;margin-bottom:14px">
@@ -2241,8 +2351,10 @@ async function imprimirNoImpresosDelDia(){
   const hoy=new Date();
   const noImpresos=allOrders.filter(o=>{
     if(o.impreso)return false;
-    const fecha=new Date(o.created_at);
-    return fecha.toDateString()===hoy.toDateString();
+    if(!esDeVista(o))return false;
+    // Mañana: todos los de turno mañana que faltan imprimir (incluye los del día anterior)
+    if(vistaTurno==='manana')return true;
+    return new Date(o.created_at).toDateString()===hoy.toDateString();
   });
   if(!noImpresos.length){showToast('✅ Todos los pedidos de hoy ya fueron impresos');return;}
   if(!confirm(`Hay ${noImpresos.length} pedido${noImpresos.length>1?'s':''} sin imprimir hoy.\n¿Querés imprimirlos todos y marcarlos como impresos?`))return;
@@ -2311,13 +2423,28 @@ async function imprimirNoImpresosDelDia(){
 // CIERRE DEL DÍA
 // ========================
 async function exportarYLimpiarDia(){
-  if(!confirm('⚠️ Esto exportará un CSV con los pedidos de hoy y los eliminará de Supabase.\n\nEl sistema de fidelidad NO se verá afectado.\n\n¿Continuar?'))return;
+  const nombreTurno=vistaTurno==='manana'?'de TURNO MAÑANA (los que entraron hasta las 11:00)':'de TURNO TARDE de hoy';
+  if(!confirm(`⚠️ Esto guardará un PDF y un CSV con los pedidos ${nombreTurno} y los eliminará de Supabase.\n\nLos pedidos del otro turno NO se tocan.\nEl sistema de fidelidad NO se verá afectado.\n\n¿Continuar?`))return;
   showToast('Exportando pedidos...');
   const hoy=new Date();
-  const inicio=new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()).toISOString();
+  const esMan=vistaTurno==='manana';
+  const inicioHoy=new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate());
   const fin=new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate(),23,59,59).toISOString();
-  const{data:pedidosHoy,error}=await db.from('orders').select('*').gte('created_at',inicio).lte('created_at',fin);
+  let desde=inicioHoy;
+  if(esMan){
+    // Lote de la mañana: desde el corte (11:00) del día de reparto anterior hasta el corte de hoy
+    const prev=new Date(hoy);prev.setDate(prev.getDate()-1);
+    while(DIAS_SIN_REPARTO.includes(prev.getDay()))prev.setDate(prev.getDate()-1);
+    desde=corteDe(prev);
+  }
+  const{data:pedidosRango,error}=await db.from('orders').select('*').gte('created_at',desde.toISOString()).lte('created_at',fin);
   if(error){showToast('Error al obtener pedidos: '+error.message);return;}
+  const corteHoy=corteDe(hoy);
+  const pedidosHoy=(pedidosRango||[]).filter(o=>{
+    if(!esDeVista(o))return false;// cada cierre solo toca su propio turno
+    // Mañana: solo lo que entró antes de las 11:00 de hoy; lo posterior es para el reparto siguiente
+    return esMan?new Date(o.created_at)<corteHoy:true;
+  });
   if(!pedidosHoy||!pedidosHoy.length){showToast('No hay pedidos de hoy para exportar');return;}
 
   // Calcular resumen de productos
@@ -2332,7 +2459,7 @@ async function exportarYLimpiarDia(){
 
   // Generar CSV
   const fechaStr=hoy.toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric'});
-  let csv='CIERRE DEL DÍA — Distribuidora Los 4 Hermanos\n';
+  let csv='CIERRE DEL DÍA'+(esMan?' (TURNO MAÑANA)':' (TURNO TARDE)')+' — Distribuidora Los 4 Hermanos\n';
   csv+=`Fecha: ${fechaStr}\n`;
   csv+=`Total pedidos: ${pedidosHoy.length}\n\n`;
 
@@ -2353,12 +2480,43 @@ async function exportarYLimpiarDia(){
   const totalFacturado=pedidosHoy.reduce((s,o)=>s+(o.total||0),0);
   csv+=`\nTOTAL FACTURADO:,"","${totalFacturado}"\n`;
 
+  // Guardar PDF del cierre (antes de borrar nada)
+  const nombreArchivo=`cierre_${esMan?'manana_':'tarde_'}${fechaStr.replace(/\//g,'-')}`;
+  const $=n=>Number(n||0).toLocaleString('es-AR');
+  const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const filasPed=pedidosHoy.map(o=>{
+    const hora=new Date(o.created_at).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+    const prods=(o.items||[]).map(i=>`${esc(i.name)} x${i.qty}`).join(', ');
+    return `<tr style="page-break-inside:avoid"><td>${hora}</td><td><b>${esc(o.negocio||'')}</b><br><span style="color:#777">${esc(o.telefono||'')}</span></td><td>${prods}</td><td style="text-align:right;white-space:nowrap">$${$(o.total)}</td></tr>`;
+  }).join('');
+  const filasRes=Object.values(resumenProductos).sort((a,b)=>b.qty-a.qty).map(p=>`<tr style="page-break-inside:avoid"><td>${esc(p.name)}</td><td style="text-align:right">${p.qty}</td><td style="text-align:right">$${$(p.total)}</td></tr>`).join('');
+  const totalFact=pedidosHoy.reduce((s,o)=>s+(o.total||0),0);
+  const cont=document.createElement('div');
+  cont.style.cssText='position:fixed;left:0;top:0;width:718px;background:#fff;color:#222;font-family:Arial,sans-serif;font-size:11px;padding:8px;z-index:-1';
+  cont.innerHTML=`<style>.cp{width:100%;border-collapse:collapse;margin-bottom:14px}.cp th{background:#eee;text-align:left;padding:5px;border-bottom:1.5px solid #999}.cp td{padding:4px 5px;border-bottom:1px solid #ddd;vertical-align:top}</style>
+    <h2 style="margin:0 0 2px">Cierre del día — ${esMan?'🌅 TURNO MAÑANA':'🌇 TURNO TARDE'}</h2>
+    <div style="color:#555;margin-bottom:12px">Distribuidora Los 4 Hermanos · ${fechaStr} · ${pedidosHoy.length} pedidos · Total facturado <b>$${$(totalFact)}</b></div>
+    <h3 style="margin:0 0 4px">Pedidos</h3>
+    <table class="cp"><thead><tr><th>Hora</th><th>Cliente</th><th>Productos</th><th style="text-align:right">Total</th></tr></thead><tbody>${filasPed}</tbody></table>
+    <h3 style="margin:0 0 4px">Resumen por producto</h3>
+    <table class="cp"><thead><tr><th>Producto</th><th style="text-align:right">Cantidad</th><th style="text-align:right">Importe</th></tr></thead><tbody>${filasRes}</tbody></table>
+    <div style="text-align:right;font-size:14px"><b>TOTAL FACTURADO: $${$(totalFact)}</b></div>`;
+  document.body.appendChild(cont);
+  let pdfOk=false;
+  try{
+    if(typeof html2pdf==='undefined')throw new Error('librería PDF no cargó');
+    await html2pdf().set({margin:10,filename:nombreArchivo+'.pdf',image:{type:'jpeg',quality:.95},html2canvas:{scale:2,useCORS:true},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy']}}).from(cont).save();
+    pdfOk=true;
+  }catch(e){console.error('PDF cierre',e);}
+  cont.remove();
+  if(!pdfOk&&!confirm('⚠️ No se pudo generar el PDF.\n\nSi seguís, se baja solo el CSV y se borran los pedidos.\n\n¿Continuar igual?')){showToast('Cierre cancelado, no se borró nada');return;}
+
   // Descargar CSV
   const blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8;'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
   a.href=url;
-  a.download=`cierre_${fechaStr.replace(/\//g,'-')}.csv`;
+  a.download=nombreArchivo+'.csv';
   a.click();
   URL.revokeObjectURL(url);
 
@@ -2369,7 +2527,7 @@ async function exportarYLimpiarDia(){
 
   allOrders=allOrders.filter(o=>!ids.includes(o.id));
   renderOrders(getFilteredOrders());
-  showToast(`✅ ${ids.length} pedidos exportados y eliminados`);
+  showToast(`✅ ${ids.length} pedidos guardados en PDF/CSV y eliminados`);
 }
 
 // ========================

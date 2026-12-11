@@ -115,12 +115,9 @@ header{background:var(--brownd);padding:14px 16px;position:sticky;top:0;z-index:
 .cupon-err.show{display:block}
 .turno-section{padding:14px 16px;border-top:1px solid var(--beige)}
 .turno-section h4{font-family:'Playfair Display',serif;font-size:.95rem;color:var(--brownd);margin-bottom:10px}
-.turno-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.turno-opt{border:2px solid var(--beige);border-radius:12px;padding:11px 8px;text-align:center;cursor:pointer;transition:all .2s;background:var(--cream)}
-.turno-opt.selected{border-color:var(--brown);background:var(--brown);color:white}
-.t-icon{font-size:1.4rem;display:block;margin-bottom:3px}
-.t-label{font-size:.78rem;font-weight:600}
-.t-hours{font-size:.64rem;opacity:.75;margin-top:1px}
+.turno-info{border:2px solid var(--beige);border-radius:12px;padding:11px 13px;background:var(--cream);font-size:.82rem;font-weight:600;color:var(--brownd);line-height:1.35}
+.turno-info.manana{border-color:#2563a8;background:#e8f0fe;color:#1d4e89}
+.turno-info small{display:block;font-weight:400;opacity:.8;margin-top:2px;font-size:.7rem}
 .client-form{padding:14px 16px;border-top:1px solid var(--beige)}
 .client-form h4{font-family:'Playfair Display',serif;font-size:.95rem;color:var(--brownd);margin-bottom:10px}
 .form-field{margin-bottom:10px}
@@ -234,15 +231,12 @@ footer{text-align:center;padding:20px;font-size:.68rem;color:var(--brownl);opaci
     </div>
     <div class="turno-section">
       <h4>Turno de entrega</h4>
-      <div class="turno-opts" id="turno-opts">
-        <div class="turno-opt" id="t-manana" onclick="selectTurno('manana')"><span class="t-icon">🌅</span><div class="t-label">Manana</div><div class="t-hours">8:00 - 12:00</div></div>
-        <div class="turno-opt selected" id="t-tarde" onclick="selectTurno('tarde')"><span class="t-icon">🌇</span><div class="t-label">Tarde</div><div class="t-hours">15:30 - 19:00</div></div>
-      </div>
+      <div class="turno-info" id="turno-info">Ingresá tu teléfono y te mostramos tu turno de entrega.</div>
     </div>
     <div class="client-form">
       <h4>Tus datos</h4>
       <div class="form-field"><label>Dirección <span style="font-weight:400;opacity:.7">(calle y número)</span></label><input type="text" id="negocio" placeholder="Ej: San Martín 1234" oninput="checkLoyalty()"></div>
-      <div class="form-field"><label>Telefono de contacto <span style="color:var(--red)">*</span></label><input type="tel" id="telefono" placeholder="351 000-0000" oninput="checkLoyalty()" required></div>
+      <div class="form-field"><label>Telefono de contacto <span style="color:var(--red)">*</span></label><input type="tel" id="telefono" placeholder="351 000-0000" oninput="checkLoyalty();programarTurno()" required></div>
     </div>
     <button class="send-btn" onclick="sendOrder()">Enviar pedido por WhatsApp</button>
   </div>
@@ -276,16 +270,9 @@ async function loadStoreConfig(){
       document.getElementById('store-footer').textContent=(data.nombre||'Los 4 Hermanos')+' · Zona Sur Cordoba · Tel: '+(data.telefono_display||'351 621-1515');
       document.title=(data.nombre||'Los 4 Hermanos')+' - Distribuidora';
 
-      // Turno mañana
-      const turnoMananaActivo=data.turno_manana_activo!==false;
-      const tManana=document.getElementById('t-manana');
-      if(!turnoMananaActivo){
-        tManana.style.display='none';
-        turno='tarde';
-        document.getElementById('t-tarde').className='turno-opt selected';
-      } else {
-        tManana.style.display='';
-      }
+      // Turno: lo define la zona del cliente (el cliente no elige). Si el turno mañana
+      // está desactivado en el admin, todos quedan en tarde.
+      programarTurno();
 
       // Quienes somos
       document.getElementById('qs-nombre').textContent=data.nombre||'Los 4 Hermanos';
@@ -474,10 +461,48 @@ function renderCart(){
   </div>`;
 }
 
-function selectTurno(t){
-  turno=t;
-  document.getElementById('t-manana').className='turno-opt'+(t==='manana'?' selected':'');
-  document.getElementById('t-tarde').className='turno-opt'+(t==='tarde'?' selected':'');
+// ---- Turno de entrega: se asigna solo según la zona del cliente ----
+function etiquetaTurno(t){return t==='manana'?'Manana (8:00-12:00)':'Tarde (15:30-19:00)';}
+
+async function resolverTurno(telefono){
+  // Interruptor general apagado => todos tarde
+  if(storeConfig.turno_manana_activo===false)return 'tarde';
+  const tel=(telefono||'').trim();
+  if(!tel)return 'tarde';
+  try{
+    const digitos=tel.replace(/\D/g,'');
+    const variantes=[...new Set([tel,digitos])].filter(Boolean);
+    const{data,error}=await db.from('clientes').select('zonas(turno)').in('telefono',variantes).limit(1);
+    if(error||!data||!data.length)return 'tarde';// cliente nuevo o sin zona => tarde
+    const z=data[0].zonas;
+    return(z&&z.turno==='manana')?'manana':'tarde';
+  }catch(e){return 'tarde';}
+}
+
+let turnoTimeout=null;
+function programarTurno(){
+  clearTimeout(turnoTimeout);
+  turnoTimeout=setTimeout(actualizarTurnoInfo,350);
+}
+
+async function actualizarTurnoInfo(){
+  const box=document.getElementById('turno-info');
+  if(!box)return;
+  const tel=document.getElementById('telefono').value.trim();
+  if(tel.length<8){
+    turno='tarde';
+    box.className='turno-info';
+    box.textContent='Ingresá tu teléfono y te mostramos tu turno de entrega.';
+    return;
+  }
+  turno=await resolverTurno(tel);
+  if(turno==='manana'){
+    box.className='turno-info manana';
+    box.innerHTML='🌅 Tu pedido se entrega por la <b>mañana</b> (8:00 - 12:00)<small>El turno depende de tu zona de reparto.</small>';
+  }else{
+    box.className='turno-info';
+    box.innerHTML='🌇 Tu pedido se entrega por la <b>tarde</b> (15:30 - 19:00)<small>El turno depende de tu zona de reparto.</small>';
+  }
 }
 
 async function sendOrder(){
@@ -487,6 +512,9 @@ async function sendOrder(){
   if(!items.length){showToast('Tu carrito esta vacio');return;}
   if(!negocio){showToast('Ingresá tu dirección (calle y número)');return;}
   if(!telefono){showToast('Ingresa tu telefono');return;}
+
+  // El turno lo define la zona del cliente; se vuelve a calcular al enviar
+  turno=await resolverTurno(telefono);
 
   let subtotal=0;
   const itemsDetail=items.map(([id,qty])=>{
@@ -516,7 +544,7 @@ async function sendOrder(){
   localStorage.setItem('l4h_last',JSON.stringify({cart:{...cart},negocio,telefono,turno}));
 
   const lines=itemsDetail.map(i=>`  - ${i.name} x${fmtQty(i.qty)}${i.price>0?' -> '+fmt(i.total):''}`).join('\n');
-  const turnoLabel=turno==='manana'?'Manana (8:00-12:00)':'Tarde (15:30-19:00)';
+  const turnoLabel=etiquetaTurno(turno);
   let descLines='';
   if(hasDiscount)descLines+=`\n🏆 Descuento fidelidad (${loyaltyConfig.descuento_pct}%): -${fmt(descLoyalty)}`;
   if(cuponAplicado)descLines+=`\n🎟️ Cupon "${cuponAplicado.codigo}" (${cuponAplicado.descuento_pct}%): -${fmt(descCupon)}`;
@@ -534,11 +562,11 @@ function repeatLastOrder(){
   if(!saved){showToast('No hay pedido anterior');return;}
   try{
     const d=JSON.parse(saved);
-    cart={...d.cart};turno=d.turno||'tarde';
+    cart={...d.cart};
     document.getElementById('negocio').value=d.negocio||'';
     document.getElementById('telefono').value=d.telefono||'';
     updateCartCount();renderProducts();openCart();renderCart();
-    if(d.telefono)checkLoyalty();
+    if(d.telefono){checkLoyalty();actualizarTurnoInfo();}
     showToast('Pedido anterior cargado');
   }catch(e){showToast('Error al cargar pedido anterior');}
 }
