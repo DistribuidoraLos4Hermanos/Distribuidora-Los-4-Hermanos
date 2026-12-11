@@ -119,6 +119,8 @@ tr:hover td{background:rgba(237,230,214,.4)}
 .sub-tab{flex:1;padding:10px 12px;border-radius:10px;border:2px solid var(--beige);background:var(--white);font-family:'DM Sans',sans-serif;font-size:.86rem;font-weight:700;color:var(--brownl);cursor:pointer;transition:all .15s}
 .sub-tab.tarde.active{background:#fdebd0;border-color:#e0a63a;color:#8a5a00}
 .sub-tab.manana.active{background:#2563a8;border-color:#2563a8;color:#fff}
+.sub-badge{display:none;min-width:20px;height:20px;border-radius:10px;background:#e53935;color:#fff;font-size:.72rem;font-weight:700;padding:0 6px;margin-left:8px;line-height:20px;text-align:center;vertical-align:middle;box-shadow:0 0 0 2px #fff}
+.sub-badge.on{display:inline-block}
 .sub-tab.total.active{background:#2e7d32;border-color:#2e7d32;color:#fff}
 .vista-banner{border-radius:10px;padding:9px 14px;margin-bottom:10px;font-size:.82rem;font-weight:700}
 .vista-banner small{display:block;font-weight:400;opacity:.85;font-size:.72rem;margin-top:1px}
@@ -471,8 +473,8 @@ tr:hover td{background:rgba(237,230,214,.4)}
   <!-- PEDIDOS -->
   <div id="tab-orders">
     <div class="sub-tabs">
-      <button id="sub-tarde" class="sub-tab tarde active" onclick="setVistaTurno('tarde')">🌇 Turno tarde</button>
-      <button id="sub-manana" class="sub-tab manana" onclick="setVistaTurno('manana')">🌅 Turno mañana</button>
+      <button id="sub-tarde" class="sub-tab tarde active" onclick="setVistaTurno('tarde')">🌇 Turno tarde<span class="sub-badge" id="badge-tarde"></span></button>
+      <button id="sub-manana" class="sub-tab manana" onclick="setVistaTurno('manana')">🌅 Turno mañana<span class="sub-badge" id="badge-manana"></span></button>
     </div>
     <div id="orders-vista-banner"></div>
     <div class="orders-filters">
@@ -1300,6 +1302,33 @@ async function loadOrders(){
 let vistaTurno='tarde';
 function esDeVista(o,v=vistaTurno){return v==='manana'?o.turno==='manana':o.turno!=='manana';}
 
+// Circulito rojo con la cantidad de pedidos sin imprimir en cada turno (mismos criterios que "Imprimir no impresos")
+function actualizarBadgesTurnos(lista){
+  const hoy=new Date(),ini=inicioLoteManana(hoy);
+  const cuenta={tarde:0,manana:0};
+  (lista||[]).forEach(o=>{
+    if(o.impreso)return;
+    const f=new Date(o.created_at);
+    if(o.turno==='manana'){if(f>=ini)cuenta.manana++;}
+    else if(f.toDateString()===hoy.toDateString())cuenta.tarde++;
+  });
+  ['tarde','manana'].forEach(t=>{
+    const b=document.getElementById('badge-'+t);if(!b)return;
+    b.textContent=cuenta[t]>99?'99+':cuenta[t];
+    b.classList.toggle('on',cuenta[t]>0);
+  });
+}
+async function refrescarBadgesTurnos(){
+  try{
+    const desde=inicioLoteManana(new Date());
+    const ini=new Date();ini.setHours(0,0,0,0);
+    const{data,error}=await db.from('orders').select('id,turno,impreso,created_at').or('impreso.is.null,impreso.eq.false').gte('created_at',(desde<ini?desde:ini).toISOString()).limit(1000);
+    if(!error)actualizarBadgesTurnos(data||[]);
+  }catch(e){}
+}
+setTimeout(refrescarBadgesTurnos,1500);
+setInterval(refrescarBadgesTurnos,45000);
+
 function setVistaTurno(v){
   vistaTurno=v;
   _selectedOrderIds.clear();
@@ -1400,6 +1429,7 @@ async function imprimirSeleccionados(){
 }
 
 function renderOrders(orders){
+  actualizarBadgesTurnos(allOrders);
   if(!orders.length){document.getElementById('orders-content').innerHTML='<div class="loading-msg">No hay pedidos.</div>';return;}
 
   // Agrupar por día
