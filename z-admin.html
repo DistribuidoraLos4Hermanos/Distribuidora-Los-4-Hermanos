@@ -484,7 +484,7 @@ tr:hover td{background:rgba(237,230,214,.4)}
       <button class="btn-green" onclick="imprimirNoImpresosDelDia()" style="white-space:nowrap;background:#e07b00" title="Imprime todos los pedidos de hoy que todavía no fueron impresos">🖨️ Imprimir no impresos</button>
       <button class="btn-green" onclick="imprimirListaCamion('completa')" style="white-space:nowrap">🚛 Lista del camión</button>
       <button class="btn-green" onclick="abrirSelectorZonas()" style="white-space:nowrap;background:#2563a8">📍 Por zona</button>
-      <button class="btn-green" id="btn-cierre" onclick="exportarYLimpiarDia()" style="white-space:nowrap;background:#7c3aed" title="Guarda un PDF y un CSV con los pedidos del turno y los elimina de la base de datos">📥 Cierre del día</button>
+      <button class="btn-green" id="btn-cierre" onclick="exportarYLimpiarDia()" style="white-space:nowrap;background:#7c3aed" title="Guarda un PDF y un CSV con los pedidos del turno. No borra nada.">📥 Cierre del día</button>
     </div>
     <div id="orders-content"><div class="loading-msg">Cargando pedidos...</div></div>
   </div>
@@ -1342,6 +1342,15 @@ async function cambiarTurnoPedido(id){
 const CORTE_MANANA={h:11,m:0};
 const DIAS_SIN_REPARTO=[0,3];// 0=domingo, 3=miércoles
 function corteDe(fecha){const d=new Date(fecha);d.setHours(CORTE_MANANA.h,CORTE_MANANA.m,0,0);return d;}
+// Desde cuándo cuentan los pedidos del reparto de mañana "actual": el corte (11:00) del día de reparto anterior.
+// Antes de las 11 de un día de reparto -> es el reparto de hoy; después -> el del próximo día de reparto.
+function inicioLoteManana(ahora=new Date()){
+  const d=new Date(ahora);
+  const hayReparto=x=>!DIAS_SIN_REPARTO.includes(x.getDay());
+  if(!(d<corteDe(d)&&hayReparto(d))){do{d.setDate(d.getDate()+1);}while(!hayReparto(d));}
+  do{d.setDate(d.getDate()-1);}while(!hayReparto(d));
+  return corteDe(d);
+}
 
 let _selectedOrderIds=new Set();
 
@@ -2223,7 +2232,7 @@ async function imprimirListaCamion(modo='completa', zonasElegidas=null){
     if(!esDeVista(o))return false;
     if(modo==='zonas'&&o.en_lista)return false;// Por zona: excluir ya listados
     // Tarde: lo de hoy (como siempre). Mañana: los pedidos de turno mañana que ya se imprimieron.
-    return esMan||new Date(o.created_at).toDateString()===hoy.toDateString();
+    return esMan?new Date(o.created_at)>=inicioLoteManana(hoy):new Date(o.created_at).toDateString()===hoy.toDateString();
   });
   if(!pedidosHoy.length){
     showToast(modo==='zonas'?'No hay pedidos nuevos para listar por zona hoy':'No hay pedidos de hoy para listar');
@@ -2352,8 +2361,8 @@ async function imprimirNoImpresosDelDia(){
   const noImpresos=allOrders.filter(o=>{
     if(o.impreso)return false;
     if(!esDeVista(o))return false;
-    // Mañana: todos los de turno mañana que faltan imprimir (incluye los del día anterior)
-    if(vistaTurno==='manana')return true;
+    // Mañana: los del lote actual (desde las 11:00 del reparto anterior)
+    if(vistaTurno==='manana')return new Date(o.created_at)>=inicioLoteManana(hoy);
     return new Date(o.created_at).toDateString()===hoy.toDateString();
   });
   if(!noImpresos.length){showToast('✅ Todos los pedidos de hoy ya fueron impresos');return;}
@@ -2424,7 +2433,7 @@ async function imprimirNoImpresosDelDia(){
 // ========================
 async function exportarYLimpiarDia(){
   const nombreTurno=vistaTurno==='manana'?'de TURNO MAÑANA (los que entraron hasta las 11:00)':'de TURNO TARDE de hoy';
-  if(!confirm(`⚠️ Esto guardará un PDF y un CSV con los pedidos ${nombreTurno} y los eliminará de Supabase.\n\nLos pedidos del otro turno NO se tocan.\nEl sistema de fidelidad NO se verá afectado.\n\n¿Continuar?`))return;
+  if(!confirm(`⚠️ Esto guardará un PDF y un CSV con los pedidos ${nombreTurno} y NO los borra: siguen en Pedidos, Finanzas y Estadísticas.\n\nLos pedidos del otro turno NO se tocan.\nEl sistema de fidelidad NO se verá afectado.\n\n¿Continuar?`))return;
   showToast('Exportando pedidos...');
   const hoy=new Date();
   const esMan=vistaTurno==='manana';
@@ -2509,7 +2518,7 @@ async function exportarYLimpiarDia(){
     pdfOk=true;
   }catch(e){console.error('PDF cierre',e);}
   cont.remove();
-  if(!pdfOk&&!confirm('⚠️ No se pudo generar el PDF.\n\nSi seguís, se baja solo el CSV y se borran los pedidos.\n\n¿Continuar igual?')){showToast('Cierre cancelado, no se borró nada');return;}
+  if(!pdfOk)showToast('⚠️ No se pudo generar el PDF; se baja solo el CSV');
 
   // Descargar CSV
   const blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8;'});
@@ -2520,14 +2529,8 @@ async function exportarYLimpiarDia(){
   a.click();
   URL.revokeObjectURL(url);
 
-  // Eliminar pedidos de Supabase (loyalty se mantiene intacto)
-  const ids=pedidosHoy.map(o=>o.id);
-  const{error:delErr}=await db.from('orders').delete().in('id',ids);
-  if(delErr){showToast('CSV descargado pero error al limpiar: '+delErr.message);return;}
-
-  allOrders=allOrders.filter(o=>!ids.includes(o.id));
-  renderOrders(getFilteredOrders());
-  showToast(`✅ ${ids.length} pedidos guardados en PDF/CSV y eliminados`);
+  // El cierre NO borra ni oculta nada: solo guarda el PDF y el CSV. Pedidos, Finanzas y Estadísticas quedan intactos.
+  showToast(`✅ Cierre guardado: ${pedidosHoy.length} pedidos en PDF y CSV`);
 }
 
 // ========================
