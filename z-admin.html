@@ -210,7 +210,7 @@ tr:hover td{background:rgba(237,230,214,.4)}
   .boleta-print .bp-header{padding-bottom:3px;margin-bottom:3px}
   .boleta-print .bp-info{margin-bottom:2px;font-size:.60rem}
   .boleta-print .bp-cliente{margin-bottom:3px;padding:2px 7px;font-size:.74rem}
-  .boleta-print .bp-table{table-layout:fixed;width:100%}
+  .boleta-print .bp-table{table-layout:fixed;width:100%;min-width:0}
   .boleta-print .bp-table th:first-child,.boleta-print .bp-table td:first-child{width:36px}
   .boleta-print .bp-table th:nth-child(3),.boleta-print .bp-table td:nth-child(3){width:65px;text-align:right}
   .boleta-print .bp-table th:nth-child(4),.boleta-print .bp-table td:nth-child(4){width:65px;text-align:right}
@@ -246,7 +246,7 @@ tr:hover td{background:rgba(237,230,214,.4)}
 .bp-title p{font-size:.68rem;color:#555;text-align:center}
 .bp-info{display:flex;justify-content:space-between;font-size:.7rem;color:#333;margin-bottom:6px;flex-wrap:wrap;gap:4px}
 .bp-cliente{font-size:.82rem;font-weight:700;margin-bottom:7px;border:1.5px solid #ccc;padding:4px 9px;border-radius:5px}
-.bp-table{width:100%;border-collapse:collapse;margin-bottom:7px;table-layout:fixed}
+.bp-table{width:100%;min-width:0;border-collapse:collapse;margin-bottom:7px;table-layout:fixed}
 .bp-table th{background:#2d7a27;color:white;padding:5px 8px;text-align:left;font-size:.7rem;text-transform:uppercase}
 .bp-table th:last-child,.bp-table td:last-child{text-align:right}
 .bp-table th:first-child,.bp-table td:first-child{text-align:center;width:46px}
@@ -2427,7 +2427,7 @@ async function imprimirNoImpresosDelDia(){
     .bp-title h1{font-size:.95rem;font-weight:800;color:#1a5c15}.bp-title p{font-size:.65rem;color:#888}
     .bp-info{display:flex;justify-content:space-between;font-size:.62rem;color:#555;margin-bottom:3px;flex-wrap:wrap;gap:4px}
     .bp-cliente{background:#f0f7ee;border-left:3px solid #2d7a27;padding:3px 8px;font-size:.76rem;font-weight:700;color:#1a5c15;margin-bottom:4px}
-    .bp-table{width:100%;border-collapse:collapse;margin-bottom:7px;table-layout:fixed}
+    .bp-table{width:100%;min-width:0;border-collapse:collapse;margin-bottom:7px;table-layout:fixed}
     .bp-table th{background:#2d7a27;color:white;padding:3px 4px;text-align:left;font-size:.62rem;text-transform:uppercase;overflow:hidden}
     .bp-table th:last-child,.bp-table td:last-child{text-align:right}
     .bp-table th:first-child,.bp-table td:first-child{text-align:center;width:36px}
