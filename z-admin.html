@@ -2261,17 +2261,25 @@ async function listaSeleccionados(){
   renderOrders(getFilteredOrders());
 }
 
-async function imprimirListaCamion(modo='completa', zonasElegidas=null){
+async function imprimirListaCamion(modo='completa', zonasElegidas=null, incluirYaListados=false){
   const hoy=new Date();
   const esMan=vistaTurno==='manana';
   const pedidosHoy=allOrders.filter(o=>{
     if(!o.impreso)return false;
     if(!esDeVista(o))return false;
-    if(modo==='zonas'&&o.en_lista)return false;// Por zona: excluir ya listados
+    if(modo==='zonas'&&o.en_lista&&!incluirYaListados)return false;// Por zona: excluir ya listados (salvo que se pida lo contrario)
     // Tarde: lo de hoy (como siempre). Mañana: los pedidos de turno mañana que ya se imprimieron.
     return esMan?new Date(o.created_at)>=inicioLoteManana(hoy):new Date(o.created_at).toDateString()===hoy.toDateString();
   });
   if(!pedidosHoy.length){
+    // Por zona y todo ya salió en una lista: ofrecer rearmarla incluyendo los ya listados (una sola vez)
+    if(modo==='zonas'&&!incluirYaListados){
+      const yaListados=allOrders.filter(o=>o.impreso&&esDeVista(o)&&o.en_lista&&(esMan?new Date(o.created_at)>=inicioLoteManana(hoy):new Date(o.created_at).toDateString()===hoy.toDateString())).length;
+      if(yaListados>0&&confirm(`Los ${yaListados} pedidos impresos ya salieron en una lista del camión.\n\n¿Querés armar la lista por zonas igual, incluyendo esos pedidos? (solo esta vez)`)){
+        return imprimirListaCamion('zonas',zonasElegidas,true);
+      }
+      if(yaListados>0)return;
+    }
     showToast(modo==='zonas'?'No hay pedidos nuevos para listar por zona hoy':'No hay pedidos de hoy para listar');
     return;
   }
