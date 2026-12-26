@@ -998,8 +998,11 @@ function limpiarBoleta(){
   renderBoleta();
 }
 
+let _boletaBusy=false;
+function _bloqueaDoble(){if(_boletaBusy)return true;_boletaBusy=true;setTimeout(()=>{_boletaBusy=false;},4000);return false;}
 async function guardarBoleta(){
   if(!boletaItems.length){showToast('Agrega productos primero');return;}
+  if(_bloqueaDoble())return;
   if(telefonoObligatorio()){showToast('⚠️ Ingresá el teléfono — este cliente no está registrado');return;}
   const negocio=document.getElementById('b-negocio').value.trim()||'Sin nombre';
   const telefono=document.getElementById('b-telefono').value.trim();
@@ -1019,6 +1022,7 @@ async function guardarBoleta(){
 
 async function imprimirBoleta(){
   if(!boletaItems.length){showToast('Agrega productos primero');return;}
+  if(_bloqueaDoble())return;
   if(telefonoObligatorio()){showToast('⚠️ Ingresá el teléfono — este cliente no está registrado');return;}
   const negocio=document.getElementById('b-negocio').value.trim()||'Sin nombre';
   const telefono=document.getElementById('b-telefono').value.trim();
